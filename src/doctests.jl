@@ -146,6 +146,7 @@ function _doctest(ctx::DocTestContext, block::MarkdownAST.CodeBlock)
 
         mod = ctx.mod
         if syntax_version !== nothing
+            syntax_version = syntax_version::VersionNumber
             if (syntax_version.major, syntax_version.minor) > (VERSION.major, VERSION.minor)
                 @warn "Skipping doctest in $(source): syntax version $syntax_version requires a newer Julia (running on Julia $VERSION)"
                 return false
@@ -259,7 +260,7 @@ function eval_repl(block::MarkdownAST.CodeBlock, sandbox, meta::Dict, doc::Docum
             # Use the REPL softscope for REPL jldoctests,
             # see https://github.com/JuliaLang/julia/pull/33864
             ex = Documenter.softscope(ex)
-            c = IOCapture.capture(rethrow = InterruptException) do
+            c = Documenter.iocapture(rethrow = InterruptException) do
                 Core.eval(sandbox, ex)
             end
             Core.eval(sandbox, Expr(:global, Expr(:(=), :ans, QuoteNode(c.value))))
@@ -287,7 +288,7 @@ function eval_script(block::MarkdownAST.CodeBlock, sandbox, meta::Dict, doc::Doc
     output = lstrip(output, '\n')
     result = Result(block, input, output, meta[:CurrentFile])
     for (ex, str) in Documenter.parseblock(input, doc, page; keywords = false, raise = false, mod = mod)
-        c = IOCapture.capture(rethrow = InterruptException) do
+        c = Documenter.iocapture(rethrow = InterruptException) do
             Core.eval(sandbox, ex)
         end
         result.value = c.value
