@@ -78,7 +78,7 @@ module PublicModule
     private_fn() = nothing
 
     @static if isdefined(Base, :ispublic)
-        @eval $(Expr(:public, :public_fn))
+        eval(Expr(:public, :public_fn))
     end
     "public_fn"
     public_fn() = nothing
