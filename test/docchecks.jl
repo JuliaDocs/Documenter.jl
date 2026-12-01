@@ -68,6 +68,33 @@ module TestModule
     Dep1.bar(::Any) = nothing
 end
 
+"PublicModule docstring"
+module PublicModule
+    "exported_fn"
+    exported_fn() = nothing
+    export exported_fn
+
+    "private_fn"
+    private_fn() = nothing
+
+    @static if isdefined(Base, :ispublic)
+        eval(Expr(:public, :public_fn))
+    end
+    "public_fn"
+    public_fn() = nothing
+
+    "PublicSubmodule docstring"
+    module PublicSubmodule
+        "sub_private"
+        sub_private() = nothing
+    end
+end
+
+"ExportedModule docstring"
+module ExportedModule
+    export ExportedModule
+end
+
 @testset "doc checks" begin
     @testset "allbindings" begin
         # dep1_private has not been imported into TestModule, so the binding does not
@@ -98,6 +125,37 @@ end
             @test length(bindings) == 2
             @test Docs.Binding(TestModule, :local_binding_exported) in keys(bindings)
             @test Docs.Binding(Dep1, :dep1_reexported) in keys(bindings)
+        end
+
+        let bindings = allbindings(:all, [PublicModule, PublicModule.PublicSubmodule])
+            @test length(bindings) == 6
+            @test Docs.Binding(PublicModule, :PublicModule) in keys(bindings)
+            @test Docs.Binding(PublicModule, :exported_fn) in keys(bindings)
+            @test Docs.Binding(PublicModule, :private_fn) in keys(bindings)
+            @test Docs.Binding(PublicModule, :public_fn) in keys(bindings)
+            @test Docs.Binding(PublicModule.PublicSubmodule, :PublicSubmodule) in keys(bindings)
+            @test Docs.Binding(PublicModule.PublicSubmodule, :sub_private) in keys(bindings)
+        end
+        let bindings = allbindings(:exports, [PublicModule, PublicModule.PublicSubmodule])
+            @test length(bindings) == 1
+            @test Docs.Binding(PublicModule, :exported_fn) in keys(bindings)
+        end
+        let bindings = allbindings(:public, [PublicModule, PublicModule.PublicSubmodule])
+            @test !(Docs.Binding(PublicModule, :PublicModule) in keys(bindings))
+            @test !(Docs.Binding(PublicModule.PublicSubmodule, :PublicSubmodule) in keys(bindings))
+            @test !(Docs.Binding(PublicModule, :private_fn) in keys(bindings))
+            @test !(Docs.Binding(PublicModule.PublicSubmodule, :sub_private) in keys(bindings))
+            @test Docs.Binding(PublicModule, :exported_fn) in keys(bindings)
+            @static if isdefined(Base, :ispublic)
+                @test length(bindings) == 2
+                @test Docs.Binding(PublicModule, :public_fn) in keys(bindings)
+            else
+                @test length(bindings) == 1
+            end
+        end
+        let bindings = allbindings(:public, ExportedModule)
+            @test length(bindings) == 1
+            @test Docs.Binding(ExportedModule, :ExportedModule) in keys(bindings)
         end
     end
 end
