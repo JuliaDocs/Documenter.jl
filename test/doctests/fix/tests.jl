@@ -53,6 +53,10 @@ function test_doctest_fix(dir)
 
     # Load the expected results and adapt to various Julia versions:
     md_result = normalize_line_endings(joinpath(@__DIR__, "fixed.md"))
+    if VERSION >= v"1.14.0-"
+        # 1.14 started printing a `top-level scope` frame for undefined variables.
+        md_result = replace(md_result, r"(UndefVarError: `[^`]*` not defined in `Main`\nSuggestion: .+)" => s"\1\nStacktrace:\n [1] top-level scope\n   @ none:1")
+    end
     if VERSION < v"1.11"
         # 1.11 Starts printing "in `Main`", so we remove that from the expected output.
         md_result = replace(md_result, r"UndefVarError: `([^`]*)` not defined in `Main`" => s"UndefVarError: `\1` not defined")

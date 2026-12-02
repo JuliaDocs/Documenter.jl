@@ -295,13 +295,27 @@ ways. We undo both, so that the output of a doctest does not depend on the Julia
   that a stack trace. Soft scope makes no difference to such input, so we leave it as
   is, like `REPL.softscope` does on earlier Julia versions.
 * `LineNumberNode`s that carry no location (`#= :0 =#`) are inserted in front of the
-  original expression. An expression that had no line number information of its own
-  would then be evaluated as if it came from an unknown file, and its stack frames
-  would print as `@ :?` instead of `@ none:1`. We drop those nodes again.
+  original expression. We drop those nodes again.
+
+Separately, Julia 1.14 prints the stack frames of code without line number information
+as `@ :?` instead of `@ none:1`, and evaluating a bare `Symbol` now adds a
+`top-level scope` frame. So we prepend `#= none:1 =#` to any expression or `Symbol` that
+doesn't already start with a `LineNumberNode`. This is a no-op on older versions.
 """
 function softscope(@nospecialize ex)
-    ex isa Expr || return ex
-    isexpr(ex, :toplevel) && return Expr(:toplevel, map(softscope, ex.args)...)
+    if !(ex isa Expr || ex isa Symbol) || isexpr(ex, (:error, :incomplete))
+        return ex
+    end
+    args = isexpr(ex, :toplevel) ? Any[_softscope(arg) for arg in ex.args] : Any[_softscope(ex)]
+    if isempty(args) || !(args[1] isa LineNumberNode)
+        pushfirst!(args, LineNumberNode(1, :none))
+    end
+    return Expr(:toplevel, args...)
+end
+function _softscope(@nospecialize ex)
+    if !(ex isa Expr)
+        return ex
+    end
     ex = REPL.softscope(ex)
     isexpr(ex, :block) || return ex
     return Expr(:block, filter(!is_empty_linenumbernode, ex.args)...)

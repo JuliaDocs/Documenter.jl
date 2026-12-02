@@ -898,8 +898,14 @@ end
         frame = toplevel_frame(Documenter.softscope(ex))
         @test frame.file === :REPL
         @test frame.line == 3
-        # Only expressions get wrapped, as that would add a stack frame
-        @test Documenter.softscope(:x) === :x
+        # Symbols get a line number node too, for their stack frame on 1.14+
+        @test Documenter.softscope(:x) == Expr(:toplevel, LineNumberNode(1, :none), :x)
+        if VERSION >= v"1.14.0-"
+            frame = toplevel_frame(Documenter.softscope(:x))
+            @test frame.file === :none
+            @test frame.line == 1
+        end
+        # Other values are left alone
         @test Documenter.softscope(1) === 1
         @test Documenter.softscope(Expr(:toplevel, LineNumberNode(1, :none), :x)) == Expr(:toplevel, LineNumberNode(1, :none), :x)
         # .. and the expression does get the REPL's soft scope
