@@ -16,7 +16,12 @@ $(document).ready(function () {
     if ($visible && $visible[0] !== $preview[0]) {
       hideNow();
     }
-    var content = $($ref.attr("href")).clone().children("a.tag").remove().end().html();
+    var content = $($ref.attr("href"))
+      .clone()
+      .children("a.tag")
+      .remove()
+      .end()
+      .html();
     $preview
       .empty()
       .append($("<div>", { class: "footnote-preview-content" }).html(content))
