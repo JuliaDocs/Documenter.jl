@@ -8,6 +8,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Fixed
 
 * Removed the `syntax_version` kwarg from `parseblock` - you can pass a `Module` in through the `mod` kwarg, and the parser will use that module's syntax versioning.  ([#3019])
+* The on-hover footnote preview no longer drops links from the footnote text, such as URLs, `@ref` links, and citations. ([#3026])
 
 ## Version [v1.20.0] - 2026-11-02
 
