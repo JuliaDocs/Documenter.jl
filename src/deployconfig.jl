@@ -313,6 +313,9 @@ when using the `GitHubActions` configuration:
  - `GITHUB_TOKEN` or `DOCUMENTER_KEY`: used for authentication with GitHub,
    see the manual section for [GitHub Actions](@ref) for more information.
 
+ - `GITHUB_API_URL`: the GitHub API base URL (e.g. for GitHub Enterprise
+   Server, `https://HOST/api/v3`). Defaults to `https://api.github.com`.
+
 The `GITHUB_*` variables are set automatically on GitHub Actions, see the
 [documentation](https://docs.github.com/en/actions/reference/workflows-and-actions/variables#default-environment-variables).
 """
@@ -320,12 +323,17 @@ struct GitHubActions <: DeployConfig
     github_repository::String
     github_event_name::String
     github_ref::String
+    github_api_url::String
 end
 function GitHubActions()
     github_repository = get(ENV, "GITHUB_REPOSITORY", "") # "JuliaDocs/Documenter.jl"
     github_event_name = get(ENV, "GITHUB_EVENT_NAME", "") # "push", "pull_request" or "cron" (?)
     github_ref = get(ENV, "GITHUB_REF", "") # "refs/heads/$(branchname)" for branch, "refs/tags/$(tagname)" for tags
-    return GitHubActions(github_repository, github_event_name, github_ref)
+    # For GitHub Enterprise Server the API lives under https://HOST/api/v3;
+    # GitHub Actions sets GITHUB_API_URL accordingly. Strip a trailing slash
+    # so that URLs can be built by simple concatenation (#2932).
+    github_api_url = rstrip(get(ENV, "GITHUB_API_URL", "https://api.github.com"), '/')
+    return GitHubActions(github_repository, github_event_name, github_ref, github_api_url)
 end
 
 # Check criteria for deployment
@@ -395,7 +403,7 @@ function deploy_folder(
         all_ok &= pr_ok
         println(io, "- $(marker(pr_ok)) ENV[\"GITHUB_REF\"] corresponds to a PR number")
         if pr_ok
-            pr_origin_matches_repo = verify_github_pull_repository(cfg.github_repository, pr_number)
+            pr_origin_matches_repo = verify_github_pull_repository(cfg.github_repository, pr_number; api_url = cfg.github_api_url)
             all_ok &= pr_origin_matches_repo
             println(io, "- $(marker(pr_origin_matches_repo)) PR originates from the same repository")
         end
@@ -491,13 +499,13 @@ function post_status(gha::GitHubActions; type, repo::String, subfolder = nothing
             sha = get(ENV, "GITHUB_SHA", nothing)
         end
         sha === nothing && return
-        return post_github_status(type, gha.github_repository, repo, sha, subfolder)
+        return post_github_status(type, gha.github_repository, repo, sha, subfolder; api_url = gha.github_api_url)
     catch
         @debug "Failed to post status"
     end
 end
 
-function post_github_status(type::S, source::S, deploydocs_repo::S, sha::S, subfolder = nothing) where {S <: String}
+function post_github_status(type::S, source::S, deploydocs_repo::S, sha::S, subfolder = nothing; api_url = "https://api.github.com") where {S <: String}
     try
         Sys.which("curl") === nothing && return
         ## Extract owner and repository names
@@ -533,7 +541,7 @@ function post_github_status(type::S, source::S, deploydocs_repo::S, sha::S, subf
             error("unsupported type: $type")
         end
         push!(cmd.exec, "-d", JSON.json(json))
-        push!(cmd.exec, "https://api.github.com/repos/$(source_owner)/$(source_repo)/statuses/$(sha)")
+        push!(cmd.exec, "$(api_url)/repos/$(source_owner)/$(source_repo)/statuses/$(sha)")
         # Run the command (silently)
         io = IOBuffer()
         res = run(pipeline(cmd; stdout = io, stderr = devnull))
@@ -544,7 +552,7 @@ function post_github_status(type::S, source::S, deploydocs_repo::S, sha::S, subf
     return nothing
 end
 
-function verify_github_pull_repository(repo, prnr)
+function verify_github_pull_repository(repo, prnr; api_url = "https://api.github.com")
     github_token = get(ENV, "GITHUB_TOKEN", nothing)
     if github_token === nothing
         @warn "GITHUB_TOKEN is missing, unable to verify if PR comes from destination repository -- assuming it doesn't."
@@ -555,7 +563,7 @@ function verify_github_pull_repository(repo, prnr)
     push!(cmd.exec, "-H", "Authorization: token $(github_token)")
     push!(cmd.exec, "-H", "User-Agent: Documenter.jl")
     push!(cmd.exec, "--fail")
-    push!(cmd.exec, "https://api.github.com/repos/$(repo)/pulls/$(prnr)")
+    push!(cmd.exec, "$(api_url)/repos/$(repo)/pulls/$(prnr)")
     try
         # Run the command (silently)
         response = run_and_capture(cmd)
