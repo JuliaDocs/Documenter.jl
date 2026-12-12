@@ -7,6 +7,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+* Unresolved `@ref` links in docstrings now report the documented object and, when available, the docstring's source file and starting line alongside the page containing it. ([#1996])
 * Removed the `syntax_version` kwarg from `parseblock` - you can pass a `Module` in through the `mod` kwarg, and the parser will use that module's syntax versioning.  ([#3019])
 
 ## Version [v1.20.0] - 2026-11-02
