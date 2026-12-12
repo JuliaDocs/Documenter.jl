@@ -23,6 +23,7 @@ isdefined(Main, :DocsReferencingMain) || @eval Main module DocsReferencingMain
     """
     f(x) = x
 
+    const g_doc_line = @__LINE__() + 1
     """This is the function `g`
 
     If references [`Main.AbstractSelector`](@ref), which should resolve,
@@ -60,10 +61,11 @@ end
     output = replace(output, "test/docsxref/src/page" => "docsxref/src/page")
 
     @test isnothing(captured.value)
+    source = "$(Documenter.locrepr(@__FILE__)):$(Main.DocsReferencingMain.g_doc_line)"
     @test contains(
         output,
         """
-        ┌ Warning: Cannot resolve @ref for md"[`AbstractSelector`](@ref)" in docsxref/src/index.md.
+        ┌ Warning: Cannot resolve @ref for md"[`AbstractSelector`](@ref)" in docsxref/src/index.md (docstring for `Main.DocsReferencingMain.g` at $source).
         │ - No docstring found in doc for binding `Main.DocsReferencingMain.AbstractSelector`.
         │ - Fallback resolution in Main for `AbstractSelector` -> `Documenter.Selectors.AbstractSelector` is only allowed for fully qualified names
         """

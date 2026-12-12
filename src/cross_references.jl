@@ -21,7 +21,7 @@ function crossref(doc::Documenter.Document)
     return
 end
 
-function crossref(doc::Documenter.Document, page, mdast::MarkdownAST.Node)
+function crossref(doc::Documenter.Document, page, mdast::MarkdownAST.Node; origin = nothing)
     meta = page.globals.meta
     for node in AbstractTrees.PreOrderDFS(mdast)
         if node.element isa Documenter.MetaNode
@@ -32,10 +32,13 @@ function crossref(doc::Documenter.Document, page, mdast::MarkdownAST.Node)
             # the CurrentModule meta key as needed, to make sure we find the correct
             # relative refs within docstrings
             tmp = get(page.globals.meta, :CurrentModule, nothing)
-            for (docstr, docmeta) in zip(node.element.mdasts, node.element.metas)
+            docsnode = node.element
+            for (docstr, docmeta, result) in zip(
+                    docsnode.mdasts, docsnode.metas, docsnode.results
+                )
                 mod = get(docmeta, :module, nothing)
                 isnothing(mod) || (meta[:CurrentModule] = mod)
-                crossref(doc, page, docstr)
+                crossref(doc, page, docstr; origin = (docsnode.object, result))
             end
             if isnothing(tmp)
                 delete!(meta, :CurrentModule)
@@ -48,7 +51,7 @@ function crossref(doc::Documenter.Document, page, mdast::MarkdownAST.Node)
                 # Absolute / external links simply get left alone
             else
                 if occursin(XREF_REGEX, link_url)
-                    xref(node, meta, page, doc)
+                    xref(node, meta, page, doc; origin = origin)
                 else
                     local_links!(node, meta, page, doc)
                 end
@@ -301,7 +304,7 @@ follows:
   the `slug` is the sluggified version of the given section title, `"Hosting-Documentation"` in
   this case.
 """
-function xref(node::MarkdownAST.Node, meta, page, doc)
+function xref(node::MarkdownAST.Node, meta, page, doc; origin = nothing)
     @assert node.element isa MarkdownAST.Link
     info = classifyxref(node, doc.internal.anchors)
     errors = String[]
@@ -311,13 +314,31 @@ function xref(node::MarkdownAST.Node, meta, page, doc)
     # finalizer
     if xref_unresolved(node)
         md_str = strip(Markdown.plain(_link_node_as_md(node)))
-        msg = "Cannot resolve @ref for md$(repr(md_str)) in $(Documenter.locrepr(doc, page))."
+        location = xref_location(doc, page, origin)
+        msg = "Cannot resolve @ref for md$(repr(md_str)) in $location."
         if (length(errors) > 0)
             msg *= ("\n" * join([string("- ", err) for err in errors], "\n"))
         end
         @docerror(doc, :cross_references, msg)
     end
     return nothing
+end
+
+function xref_location(doc, page, origin)
+    location = Documenter.locrepr(doc, page)
+    isnothing(origin) && return location
+
+    object, result = origin
+    source = "docstring for `$object`"
+    path = get(result.data, :path, nothing)
+    if path isa AbstractString && !isempty(path) && path != "none"
+        source *= " at $(Documenter.locrepr(String(path)))"
+        line = get(result.data, :linenumber, nothing)
+        if line isa Integer && line > 0
+            source *= ":$line"
+        end
+    end
+    return "$location ($source)"
 end
 
 
