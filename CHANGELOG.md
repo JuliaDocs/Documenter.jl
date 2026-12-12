@@ -8,6 +8,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Fixed
 
 * Removed the `syntax_version` kwarg from `parseblock` - you can pass a `Module` in through the `mod` kwarg, and the parser will use that module's syntax versioning.  ([#3019])
+* The GitHub API calls made for GitHub Actions deployments (posting the deployment status and verifying that a pull request comes from the destination repository) no longer hard-code `https://api.github.com`. The base URL is now taken from the `GITHUB_API_URL` environment variable (which GitHub Actions sets automatically, e.g. to `https://HOST/api/v3` on GitHub Enterprise Server), defaulting to `https://api.github.com`. ([#2932])
 
 ## Version [v1.20.0] - 2026-11-02
 
@@ -2339,6 +2340,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 [#2905]: https://github.com/JuliaDocs/Documenter.jl/issues/2905
 [#2912]: https://github.com/JuliaDocs/Documenter.jl/issues/2912
 [#2925]: https://github.com/JuliaDocs/Documenter.jl/issues/2925
+[#2932]: https://github.com/JuliaDocs/Documenter.jl/issues/2932
 [#2953]: https://github.com/JuliaDocs/Documenter.jl/issues/2953
 [#2956]: https://github.com/JuliaDocs/Documenter.jl/issues/2956
 [#2958]: https://github.com/JuliaDocs/Documenter.jl/issues/2958

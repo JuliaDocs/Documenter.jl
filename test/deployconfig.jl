@@ -496,6 +496,21 @@ end
     end
 end
 
+@testset "GitHub API URL from GITHUB_API_URL (#2932)" begin
+    withenv("GITHUB_API_URL" => "https://ghe.example.com/api/v3") do
+        cfg = Documenter.GitHubActions()
+        @test cfg.github_api_url == "https://ghe.example.com/api/v3"
+    end
+    withenv("GITHUB_API_URL" => "https://ghe.example.com/api/v3/") do
+        cfg = Documenter.GitHubActions()
+        @test cfg.github_api_url == "https://ghe.example.com/api/v3"
+    end
+    withenv("GITHUB_API_URL" => nothing) do
+        cfg = Documenter.GitHubActions()
+        @test cfg.github_api_url == "https://api.github.com"
+    end
+end
+
 @testset "GitLab CI deploy configuration" begin
     with_logger(NullLogger()) do
         # Regular tag build
