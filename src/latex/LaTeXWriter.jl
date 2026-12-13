@@ -729,7 +729,7 @@ end
 # equations in the Julia manual. However, if the equation is already wrapped in
 # align/align*, then there is no need to further wrap it (in fact, it will break).
 function latex(io::Context, node::Node, math::MarkdownAST.DisplayMath)
-    if occursin(r"^\\begin\{align\*?\}", math.math)
+    if occursin(r"^\\begin\{(?:math|displaymath|eqnarray|equation|align|alignat|flalign|gather|multline|split)\*?\}", math.math)
         _print(io, math.math)
     else
         _print(io, "\\begin{equation*}\n\\begin{split}")
