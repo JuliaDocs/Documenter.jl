@@ -786,7 +786,8 @@ deploydocs(
 )
 
 ```
-@docs
+
+```@docs
 Documenter.DeployConfig
 Documenter.deploy_folder
 Documenter.DeployDecision
