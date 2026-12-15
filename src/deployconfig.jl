@@ -723,9 +723,10 @@ function deploy_folder(
     println(io, "- $(marker(repo_ok)) source repository matches deploydocs repo")
 
     if build_type === :release
-        event_ok = in(cfg.github_event_name, [
-            "push", "workflow_dispatch", "schedule", "release"
-        ])
+        event_ok = in(
+            cfg.github_event_name, [
+                "push", "workflow_dispatch", "schedule", "release"
+            ])
         all_ok &= event_ok
         println(io, "- $(marker(event_ok)) event is valid for a release deployment")
 
@@ -742,8 +743,9 @@ function deploy_folder(
         subfolder = tag
 
     elseif build_type === :devbranch
-        event_ok = in(cfg.github_event_name, [
-            "push", "workflow_dispatch", "schedule"
+        event_ok = in(
+            cfg.github_event_name, [
+                "push", "workflow_dispatch", "schedule"
         ])
         all_ok &= event_ok
         println(io, "- $(marker(event_ok)) event is valid for a development deployment")
@@ -793,12 +795,12 @@ function deploy_folder(
     @info String(take!(io))
 
     return all_ok ? DeployDecision(;
-        all_ok = true,
-        branch = deploy_branch,
-        is_preview = is_preview,
-        repo = deploy_repo,
-        subfolder = subfolder,
-    ) : DeployDecision(; all_ok = false)
+            all_ok = true,
+            branch = deploy_branch,
+            is_preview = is_preview,
+            repo = deploy_repo,
+            subfolder = subfolder,
+        ) : DeployDecision(; all_ok = false)
 end
 
 function _verify_enterprise_pr_origin(cfg::GitHubEnterprise, pr_number)
