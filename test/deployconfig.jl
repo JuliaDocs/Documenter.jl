@@ -1494,3 +1494,94 @@ end
         @test length(r.stdout) > 0
     end
 end
+
+
+@testset "GitHub Enterprise deploy configuration" begin
+    with_logger(NullLogger()) do
+        withenv(
+            "GITHUB_REPOSITORY" => "JuliaDocs/Documenter.jl",
+            "GITHUB_EVENT_NAME" => "push",
+            "GITHUB_REF" => "refs/tags/v1.2.3",
+            "GITHUB_ACTOR" => "github-actions",
+            "GITHUB_TOKEN" => "test-token",
+            "DOCUMENTER_KEY" => nothing,
+        ) do
+            cfg = Documenter.GitHubEnterprise(
+                server_url = "https://github.example.com",
+                api_url = "https://github.example.com/api/v3",
+                pages_url = "https://pages.example.com/Documenter",
+            )
+
+            @test cfg isa Documenter.DeployConfig
+            @test cfg.server_url == "https://github.example.com"
+            @test cfg.api_url == "https://github.example.com/api/v3"
+            @test cfg.pages_url == "https://pages.example.com/Documenter"
+
+            d = Documenter.deploy_folder(
+                cfg;
+                repo = "github.example.com/JuliaDocs/Documenter.jl.git",
+                deploy_repo = "github.example.com/JuliaDocs/DocumenterDocs.jl.git",
+                devbranch = "master",
+                devurl = "dev",
+                push_preview = true,
+            )
+
+            @test d.all_ok
+            @test d.subfolder == "v1.2.3"
+            @test d.repo == "github.example.com/JuliaDocs/DocumenterDocs.jl.git"
+            @test d.branch == "gh-pages"
+
+            @test Documenter.authentication_method(cfg) === Documenter.HTTPS
+
+            @test Documenter.authenticated_repo_url(
+                cfg,
+                d.repo,
+            ) == "https://github-actions:test-token@github.example.com/JuliaDocs/DocumenterDocs.jl.git"
+        end
+
+        withenv(
+            "GITHUB_REPOSITORY" => "JuliaDocs/Documenter.jl",
+            "GITHUB_EVENT_NAME" => "push",
+            "GITHUB_REF" => "refs/heads/main",
+            "GITHUB_ACTOR" => "github-actions",
+            "GITHUB_TOKEN" => "test-token",
+            "DOCUMENTER_KEY" => nothing,
+        ) do
+            cfg = Documenter.GitHubEnterprise(
+                server_url = "https://github.example.com",
+                api_url = "https://github.example.com/api/v3",
+            )
+
+            d = Documenter.deploy_folder(
+                cfg;
+                repo = "github.example.com/JuliaDocs/Documenter.jl.git",
+                devbranch = "main",
+                devurl = "dev",
+                push_preview = false,
+            )
+
+            @test d.all_ok
+            @test d.subfolder == "dev"
+        end
+
+        @test_throws ArgumentError Documenter.GitHubEnterprise(
+            server_url = "http://github.example.com",
+            api_url = "https://github.example.com/api/v3",
+        )
+
+        @test_throws ArgumentError Documenter.GitHubEnterprise(
+            server_url = "https://user:password@github.example.com",
+            api_url = "https://github.example.com/api/v3",
+        )
+
+        @test_throws ArgumentError Documenter.GitHubEnterprise(
+            server_url = "https://github.example.com",
+            api_url = "http://github.example.com/api/v3",
+        )
+
+        @test_throws ArgumentError Documenter.GitHubEnterprise(
+            server_url = "https://github.example.com",
+            api_url = "https://github.example.com/api/v3?token=secret",
+        )
+    end
+end

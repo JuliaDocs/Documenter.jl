@@ -118,6 +118,10 @@ This method must be supported by configs that push with HTTPS, see
 """
 function authenticated_repo_url end
 
+
+authenticated_repo_url(cfg::DeployConfig, repo) = authenticated_repo_url(cfg)
+
+
 post_status(cfg::Union{DeployConfig, Nothing}; kwargs...) = nothing
 
 marker(x) = x ? "✔" : "✘"
@@ -576,6 +580,343 @@ function run_and_capture(cmd)
     stdout, stderr = String(take!(stdout_buffer)), String(take!(stderr_buffer))
     return (; stdout = stdout, stderr = stderr)
 end
+
+
+#####################
+# GitHub Enterprise #
+#####################
+
+"""
+    GitHubEnterprise <: DeployConfig
+
+Deployment configuration for GitHub Enterprise Server.
+
+The Enterprise server and API URLs must be provided explicitly. In
+particular, `GITHUB_API_URL` is not used to determine where credentials
+are sent.
+
+# Keywords
+- `server_url`: Enterprise server URL, e.g. `"https://github.example.com"`.
+- `api_url`: Enterprise API URL, e.g. `"https://github.example.com/api/v3"`.
+- `pages_url`: optional base URL of the destination repository's Pages site.
+"""
+struct GitHubEnterprise <: DeployConfig
+    github_repository::String
+    github_event_name::String
+    github_ref::String
+    server_url::String
+    api_url::String
+    pages_url::Union{String, Nothing}
+end
+
+function _validate_enterprise_url(name, url; allow_path = false)
+    url isa AbstractString || throw(ArgumentError("$name must be a string"))
+    value = strip(url)
+
+    pattern = allow_path ?
+        r"^https://[A-Za-z0-9.-]+(?::[0-9]+)?(?:/[A-Za-z0-9._~!$&'()*+,;=:@%/-]*)?$" :
+        r"^https://[A-Za-z0-9.-]+(?::[0-9]+)?$"
+
+    occursin(pattern, value) ||
+        throw(ArgumentError(
+            "$name must be a valid HTTPS URL without credentials, query parameters or fragments"
+        ))
+
+    return rstrip(value, '/')
+end
+
+function GitHubEnterprise(;
+        server_url,
+        api_url,
+        pages_url = nothing,
+        github_repository = get(ENV, "GITHUB_REPOSITORY", ""),
+        github_event_name = get(ENV, "GITHUB_EVENT_NAME", ""),
+        github_ref = get(ENV, "GITHUB_REF", ""),
+    )
+    server = _validate_enterprise_url("server_url", server_url)
+    api = _validate_enterprise_url("api_url", api_url; allow_path = true)
+    pages = pages_url === nothing ? nothing :
+        _validate_enterprise_url("pages_url", pages_url; allow_path = true)
+
+    return GitHubEnterprise(
+        String(github_repository),
+        String(github_event_name),
+        String(github_ref),
+        server,
+        api,
+        pages,
+    )
+end
+
+function _enterprise_host(cfg::GitHubEnterprise)
+    return match(r"^https://([^/]+)", cfg.server_url).captures[1]
+end
+
+function _enterprise_request(
+        cfg::GitHubEnterprise,
+        method,
+        path;
+        body = nothing,
+    )
+    startswith(path, "/") ||
+        throw(ArgumentError("Enterprise API path must start with '/'"))
+
+    occursin(r"[?#\\]", path) &&
+        throw(ArgumentError("Invalid Enterprise API path"))
+
+    any(part -> part == "..", split(path, '/')) &&
+        throw(ArgumentError("Invalid Enterprise API path"))
+
+    token = get(ENV, "GITHUB_TOKEN", "")
+    isempty(token) && throw(ArgumentError("GITHUB_TOKEN is not set"))
+
+    url = cfg.api_url * path
+    headers = [
+        "Authorization" => "token $token",
+        "Accept" => "application/vnd.github+json",
+        "Content-Type" => "application/json",
+        "User-Agent" => "Documenter.jl",
+    ]
+
+    output = IOBuffer()
+    response = Downloads.request(
+        url;
+        method = method,
+        headers = headers,
+        output = output,
+        input = body === nothing ? nothing : IOBuffer(body),
+        timeout = 30,
+    )
+
+    return (status = response.status, body = String(take!(output)))
+end
+
+function deploy_folder(
+        cfg::GitHubEnterprise;
+        repo,
+        repo_previews = nothing,
+        deploy_repo = nothing,
+        branch = "gh-pages",
+        branch_previews = branch,
+        devbranch,
+        push_preview,
+        devurl,
+        tag_prefix = "",
+        kwargs...,
+    )
+    io = IOBuffer()
+    all_ok = true
+
+    if cfg.github_event_name == "pull_request"
+        build_type = :preview
+    elseif occursin(r"^refs/tags/(.*)$", cfg.github_ref)
+        build_type = :release
+    else
+        build_type = :devbranch
+    end
+
+    println(io, "Deployment criteria for GitHub Enterprise Actions:")
+
+    repo_ok = !isempty(cfg.github_repository) &&
+        occursin(cfg.github_repository, repo)
+    all_ok &= repo_ok
+    println(io, "- $(marker(repo_ok)) source repository matches deploydocs repo")
+
+    if build_type === :release
+        event_ok = in(cfg.github_event_name, [
+            "push", "workflow_dispatch", "schedule", "release"
+        ])
+        all_ok &= event_ok
+        println(io, "- $(marker(event_ok)) event is valid for a release deployment")
+
+        m = match(r"^refs/tags/(.*)$", cfg.github_ref)
+        tag = m === nothing ? nothing :
+            version_tag_strip_build(m.captures[1]; tag_prefix)
+        tag_ok = tag !== nothing
+        all_ok &= tag_ok
+        println(io, "- $(marker(tag_ok)) ref contains a valid version tag")
+
+        deploy_branch = branch
+        deploy_repo = something(deploy_repo, repo)
+        is_preview = false
+        subfolder = tag
+
+    elseif build_type === :devbranch
+        event_ok = in(cfg.github_event_name, [
+            "push", "workflow_dispatch", "schedule"
+        ])
+        all_ok &= event_ok
+        println(io, "- $(marker(event_ok)) event is valid for a development deployment")
+
+        m = match(r"^refs/heads/(.*)$", cfg.github_ref)
+        branch_ok = m !== nothing && String(m.captures[1]) == devbranch
+        all_ok &= branch_ok
+        println(io, "- $(marker(branch_ok)) ref matches devbranch")
+
+        deploy_branch = branch
+        deploy_repo = something(deploy_repo, repo)
+        is_preview = false
+        subfolder = devurl
+
+    else
+        m = match(r"^refs/pull/(\d+)/merge$", cfg.github_ref)
+        pr_number = tryparse(Int, m === nothing ? "" : m.captures[1])
+        pr_ok = pr_number !== nothing
+        all_ok &= pr_ok
+        println(io, "- $(marker(pr_ok)) ref contains a valid pull request number")
+
+        preview_ok = push_preview
+        all_ok &= preview_ok
+        println(io, "- $(marker(preview_ok)) push_preview is enabled")
+
+        origin_ok = pr_ok &&
+            _verify_enterprise_pr_origin(cfg, pr_number)
+        all_ok &= origin_ok
+        println(io, "- $(marker(origin_ok)) pull request originates from this repository")
+
+        deploy_branch = branch_previews
+        deploy_repo = something(repo_previews, deploy_repo, repo)
+        is_preview = true
+        subfolder = pr_ok ? "previews/PR$pr_number" : nothing
+    end
+
+    actor_ok = env_nonempty("GITHUB_ACTOR")
+    token_ok = env_nonempty("GITHUB_TOKEN")
+    key_ok = env_nonempty("DOCUMENTER_KEY")
+    auth_ok = actor_ok && (token_ok || key_ok)
+    all_ok &= auth_ok
+
+    println(io, "- $(marker(actor_ok)) GITHUB_ACTOR is set")
+    println(io, "- $(marker(auth_ok)) GITHUB_TOKEN or DOCUMENTER_KEY is set")
+
+    print(io, "Deploying: $(marker(all_ok))")
+    @info String(take!(io))
+
+    return all_ok ? DeployDecision(;
+        all_ok = true,
+        branch = deploy_branch,
+        is_preview = is_preview,
+        repo = deploy_repo,
+        subfolder = subfolder,
+    ) : DeployDecision(; all_ok = false)
+end
+
+function _verify_enterprise_pr_origin(cfg::GitHubEnterprise, pr_number)
+    isempty(cfg.github_repository) && return false
+    env_nonempty("GITHUB_TOKEN") || return false
+
+    try
+        response = _enterprise_request(
+            cfg,
+            "GET",
+            "/repos/$(cfg.github_repository)/pulls/$pr_number",
+        )
+        response.status == 200 || return false
+
+        pull_request = JSON.parse(response.body)
+        head = pull_request["head"]["repo"]
+        base = pull_request["base"]["repo"]
+
+        (head === nothing || base === nothing) && return false
+
+        return head["full_name"] == cfg.github_repository &&
+            base["full_name"] == cfg.github_repository &&
+            head["fork"] === false
+    catch e
+        @warn "Unable to verify Enterprise pull request origin; skipping preview deployment."
+        @debug "Pull request verification failed" exception = (e, catch_backtrace())
+        return false
+    end
+end
+
+authentication_method(::GitHubEnterprise) =
+    env_nonempty("DOCUMENTER_KEY") ? SSH : HTTPS
+
+function authenticated_repo_url(cfg::GitHubEnterprise, repo::AbstractString)
+    host = _enterprise_host(cfg)
+
+    m = match(r"^([^/]+)/(.+)$", repo)
+    m === nothing && throw(ArgumentError("Invalid Enterprise deployment repository"))
+
+    repo_host = m.captures[1]
+    repo_path = m.captures[2]
+
+    repo_host == host ||
+        throw(ArgumentError("Deployment repository does not use the configured Enterprise server"))
+
+    occursin(r"^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+(?:\.git)?$", repo_path) ||
+        throw(ArgumentError("Invalid Enterprise deployment repository path"))
+
+    actor = get(ENV, "GITHUB_ACTOR", "")
+    token = get(ENV, "GITHUB_TOKEN", "")
+
+    isempty(actor) && throw(ArgumentError("GITHUB_ACTOR is not set"))
+    isempty(token) && throw(ArgumentError("GITHUB_TOKEN is not set"))
+
+    return "https://$(actor):$(token)@$(host)/$(repo_path)"
+end
+
+function post_status(
+        cfg::GitHubEnterprise;
+        type,
+        repo::String,
+        subfolder = nothing,
+        kwargs...,
+    )
+    isempty(cfg.github_repository) && return
+    env_nonempty("GITHUB_TOKEN") || return
+
+    sha = nothing
+
+    try
+        if cfg.github_event_name == "pull_request"
+            event_path = get(ENV, "GITHUB_EVENT_PATH", "")
+            isempty(event_path) && return
+            event = JSON.parsefile(event_path)
+            haskey(event, "pull_request") || return
+            sha = get(event["pull_request"]["head"], "sha", nothing)
+        elseif cfg.github_event_name in ("push", "release")
+            sha = get(ENV, "GITHUB_SHA", nothing)
+        end
+
+        sha === nothing && return
+
+        payload = Dict{String, Any}("context" => "documenter/deploy", "state" => type)
+
+        if type == "pending"
+            payload["description"] = "Documentation build in progress"
+        elseif type == "success"
+            payload["description"] = "Documentation build succeeded"
+            if cfg.pages_url !== nothing
+                target_url = cfg.pages_url
+                subfolder !== nothing && (target_url *= "/$subfolder")
+                payload["target_url"] = target_url * "/"
+            end
+        elseif type == "error"
+            payload["description"] = "Documentation build errored"
+        elseif type == "failure"
+            payload["description"] = "Documentation build failed"
+        else
+            throw(ArgumentError("Unsupported commit status: $type"))
+        end
+
+        response = _enterprise_request(
+            cfg,
+            "POST",
+            "/repos/$(cfg.github_repository)/statuses/$sha";
+            body = JSON.json(payload),
+        )
+
+        response.status in (200, 201) ||
+            @warn "Failed to post GitHub Enterprise commit status" status = response.status
+
+    catch e
+        @debug "Failed to post GitHub Enterprise commit status" exception = (e, catch_backtrace())
+    end
+
+    return nothing
+end
+
 
 ##########
 # GitLab #
