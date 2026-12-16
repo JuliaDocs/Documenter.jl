@@ -763,9 +763,29 @@ It is possible to customize Documenter to use other systems than the ones descri
 the sections above. This is done by passing a configuration
 (a [`DeployConfig`](@ref `Documenter.DeployConfig`)) to `deploydocs` by the `deploy_config`
 keyword argument. Documenter supports [`Travis`](@ref `Documenter.Travis`),
-[`GitHubActions`](@ref `Documenter.GitHubActions`), [`GitLab`](@ref `Documenter.GitLab`), and
+[`GitHubActions`](@ref `Documenter.GitHubActions`),
+[`GitHubEnterprise`](@ref `Documenter.GitHubEnterprise`),
+[`GitLab`](@ref `Documenter.GitLab`), and
 [`Buildkite`](@ref `Documenter.Buildkite`) natively, but it is easy to define your own by
 following the simple interface described below.
+
+### GitHub Enterprise Actions
+
+For GitHub Enterprise Server, explicitly provide the Enterprise server and API URLs:
+
+```julia
+using Documenter
+
+deploydocs(
+    repo = "github.example.com/JuliaDocs/MyPackage.jl.git",
+    deploy_config = Documenter.GitHubEnterprise(
+        server_url = "https://github.example.com",
+        api_url = "https://github.example.com/api/v3",
+        pages_url = "https://pages.example.com/JuliaDocs/MyPackage",
+    ),
+)
+
+```
 
 ```@docs
 Documenter.DeployConfig
@@ -777,6 +797,7 @@ Documenter.documenter_key
 Documenter.documenter_key_previews
 Documenter.Travis
 Documenter.GitHubActions
+Documenter.GitHubEnterprise
 Documenter.GitLab
 Documenter.Buildkite
 Documenter.Woodpecker

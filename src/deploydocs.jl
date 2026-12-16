@@ -504,7 +504,7 @@ function git_push(
         end
     else # authentication_method(deploy_config) === HTTPS
         # The upstream URL to which we push new content authenticated with token
-        upstream = authenticated_repo_url(deploy_config)
+        upstream = authenticated_repo_url(deploy_config, repo)
         try
             cd(() -> withenv(git_commands, NO_KEY_ENV...), temp)
             post_status(deploy_config; repo = repo, type = "success", subfolder = subfolder)
