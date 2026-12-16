@@ -618,9 +618,11 @@ function _validate_enterprise_url(name, url; allow_path = false)
         r"^https://[A-Za-z0-9.-]+(?::[0-9]+)?$"
 
     occursin(pattern, value) ||
-        throw(ArgumentError(
+        throw(
+        ArgumentError(
             "$name must be a valid HTTPS URL without credentials, query parameters or fragments"
-        ))
+        )
+    )
 
     return rstrip(value, '/')
 end
@@ -725,8 +727,9 @@ function deploy_folder(
     if build_type === :release
         event_ok = in(
             cfg.github_event_name, [
-                "push", "workflow_dispatch", "schedule", "release"
-            ])
+                "push", "workflow_dispatch", "schedule", "release",
+            ]
+        )
         all_ok &= event_ok
         println(io, "- $(marker(event_ok)) event is valid for a release deployment")
 
@@ -745,8 +748,9 @@ function deploy_folder(
     elseif build_type === :devbranch
         event_ok = in(
             cfg.github_event_name, [
-                "push", "workflow_dispatch", "schedule"
-        ])
+                "push", "workflow_dispatch", "schedule",
+            ]
+        )
         all_ok &= event_ok
         println(io, "- $(marker(event_ok)) event is valid for a development deployment")
 
