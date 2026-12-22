@@ -5,37 +5,10 @@
 module RepoLinkTests
 using Test
 using Random: randstring
-using Documenter: Documenter, Remotes, git, edit_url, source_url, MarkdownAST, walk_navpages, expand
+using Documenter: Documenter, Remotes, edit_url, source_url, MarkdownAST, walk_navpages, expand
 using Documenter.HTMLWriter: render_article, HTMLContext, HTML
 using Markdown
 include("TestUtilities.jl"); using Main.TestUtilities
-
-function init_git_repo(
-        f, path;
-        remote, # (name, url) tuple, or nothing
-        user_email = "tester@example.com",
-        user_name = "Test Committer",
-    )
-    path = abspath(path)
-    ispath(path) && error("path already exists\n at $(path)")
-    mkpath(path)
-    cd(path) do
-        @test trun(`$(git()) init`)
-        @test trun(`$(git()) config user.email "tester@example.com"`)
-        @test trun(`$(git()) config user.name "Test Committer"`)
-        @test trun(`$(git()) config commit.gpgsign false`)
-        if !isnothing(remote)
-            name, url = remote
-            @test trun(`$(git()) remote add $(name) $(url)`)
-        end
-        # Run additional code
-        f()
-        # Commit everything
-        @test trun(`$(git()) add -A`)
-        @test trun(`$(git()) commit -m"Initial commit."`)
-    end
-    return Documenter.repo_commit(path)
-end
 
 function create_defaultfiles()
     mkpath("docs")

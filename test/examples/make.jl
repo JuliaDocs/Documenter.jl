@@ -518,8 +518,13 @@ function html_repo(name; kwargs...)
     )
 end
 @examplebuild "repo-git" begin
-    # should pick up JuliaDocs/Documenter.jl remote from Documenter's repo
-    html_repo("git", root = examples_root, source = "src.latex_simple")
+    mktempdir() do dir
+        root = joinpath(dir, "repo")
+        init_git_repo(root; remote = ("origin", "https://github.com/JuliaDocs/Documenter.jl.git")) do
+            cp(joinpath(examples_root, "src.latex_simple"), "src")
+        end
+        html_repo("git", root = root)
+    end
 end
 @examplebuild "repo-nothing" begin
     mktempdir() do dir
