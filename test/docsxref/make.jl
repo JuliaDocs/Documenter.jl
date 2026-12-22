@@ -42,6 +42,7 @@ end
         source = "src",
         build = "build",
         sitename = "DocsXRef",
+        remotes = Dict(@__DIR__() => (Remotes.GitHub("JuliaDocs", "Documenter.jl"), "master")),
         warnonly = true,
         format = Documenter.HTML(
             prettyurls = false,

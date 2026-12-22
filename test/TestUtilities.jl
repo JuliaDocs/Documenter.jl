@@ -1,8 +1,9 @@
 isdefined(Main, :TestUtilities) || @eval Main module TestUtilities
 using Test
 import IOCapture
+using Documenter: Documenter, git
 
-export @quietly, trun
+export @quietly, trun, init_git_repo
 
 const QUIETLY_LOG_DIR = joinpath(@__DIR__, "quietly-logs")
 const QUIETLY_LOG_COUNTER = Ref{Int}(0)
@@ -138,6 +139,33 @@ function trun(cmd::Base.AbstractCmd)
         """ exception = (e, catch_backtrace())
         return false
     end
+end
+
+function init_git_repo(
+        f, path;
+        remote, # (name, url) tuple, or nothing
+        user_email = "tester@example.com",
+        user_name = "Test Committer",
+    )
+    path = abspath(path)
+    ispath(path) && error("path already exists\n at $(path)")
+    mkpath(path)
+    cd(path) do
+        @test trun(`$(git()) init`)
+        @test trun(`$(git()) config user.email "tester@example.com"`)
+        @test trun(`$(git()) config user.name "Test Committer"`)
+        @test trun(`$(git()) config commit.gpgsign false`)
+        if !isnothing(remote)
+            name, url = remote
+            @test trun(`$(git()) remote add $(name) $(url)`)
+        end
+        # Run additional code
+        f()
+        # Commit everything
+        @test trun(`$(git()) add -A`)
+        @test trun(`$(git()) commit -m"Initial commit."`)
+    end
+    return Documenter.repo_commit(path)
 end
 
 end
