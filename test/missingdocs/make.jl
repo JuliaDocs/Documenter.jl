@@ -13,6 +13,12 @@ module MissingDocs
     g(x) = x
 end
 
+"documented module"
+module MissingDocsModuleDocstring
+    "private"
+    g(x) = x
+end
+
 module MissingDocsSubmodule
     module UndocumentedSubmodule
         export f
@@ -118,6 +124,22 @@ end
     )
     @test length(doc.internal.objects) == 4
     @test @quietly(Documenter.missingdocs(doc)) == 1
+
+    for (sym, n_expected) in zip([:none, :exports, :public, :all], [0, 0, 0, 2])
+        kwargs = (
+            root = dirname(@__FILE__),
+            source = joinpath("src", "none"),
+            build = joinpath("build", "module-docstring-$sym"),
+            modules = MissingDocsModuleDocstring,
+            checkdocs = sym,
+            sitename = "MissingDocsModuleDocstring Checks",
+            warnonly = true,
+        )
+        @quietly @test makedocs(; kwargs...) === nothing
+
+        doc = Documenter.Document(; kwargs...)
+        @quietly @test Documenter.missingdocs(doc) == n_expected
+    end
 end
 
 end
