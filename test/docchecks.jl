@@ -90,11 +90,6 @@ module PublicModule
     end
 end
 
-"ExportedModule docstring"
-module ExportedModule
-    export ExportedModule
-end
-
 @testset "doc checks" begin
     @testset "allbindings" begin
         # dep1_private has not been imported into TestModule, so the binding does not
@@ -152,10 +147,6 @@ end
             else
                 @test length(bindings) == 1
             end
-        end
-        let bindings = allbindings(:public, ExportedModule)
-            @test length(bindings) == 1
-            @test Docs.Binding(ExportedModule, :ExportedModule) in keys(bindings)
         end
     end
 end

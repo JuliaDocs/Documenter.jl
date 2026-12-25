@@ -94,13 +94,14 @@ function allbindings(checkdocs::Symbol, mod::Module, out = Dict{Binding, Set{Typ
         # by virtue of being defined there, or if it has been brought into the scope with
         # import/using.
         name = nameof(binding)
-        isexported = (binding == Binding(mod, name)) && Base.isexported(mod, name)
-        # Module names are implicitly public in Julia >= 1.11, so exclude the module's
-        # own name unless it was explicitly exported.
-        ispublic = @static if isdefined(Base, :ispublic)
-            isexported || (binding == Binding(mod, name) && name != nameof(mod) && Base.ispublic(mod, name))
+        # In Julia, a module's own name is always implicitly exported (and public in >= 1.11),
+        # so exclude it for `checkdocs = :exports` and `:public` while keeping it for `:all`.
+        is_self = (binding == Binding(mod, name)) && (name == nameof(mod))
+        isexported = !is_self && (binding == Binding(mod, name)) && Base.isexported(mod, name)
+        ispublic = !is_self && (binding == Binding(mod, name)) && @static if isdefined(Base, :ispublic)
+            Base.ispublic(mod, name)
         else
-            isexported
+            Base.isexported(mod, name)
         end
         if checkdocs === :all ||
                 (isexported && checkdocs === :exports) ||
