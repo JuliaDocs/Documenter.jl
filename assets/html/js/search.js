@@ -441,6 +441,7 @@ function worker_function(documenterSearchIndex, documenterBaseURL, filters) {
           continue;
         }
         present[id] = true;
+        counts[cat]++;
         filtered_results.push({
           location: result.location,
           category: cat,
