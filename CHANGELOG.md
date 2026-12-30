@@ -7,6 +7,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+* The HTML search worker now stops generating result HTML after the first 200 unique locations per category, reducing work for broad queries. ([#3033])
 * Removed the `syntax_version` kwarg from `parseblock` - you can pass a `Module` in through the `mod` kwarg, and the parser will use that module's syntax versioning.  ([#3019])
 
 ## Version [v1.20.0] - 2026-11-02
@@ -2353,6 +2354,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 [#2997]: https://github.com/JuliaDocs/Documenter.jl/issues/2997
 [#3003]: https://github.com/JuliaDocs/Documenter.jl/issues/3003
 [#3012]: https://github.com/JuliaDocs/Documenter.jl/issues/3012
+[#3033]: https://github.com/JuliaDocs/Documenter.jl/issues/3033
 [JuliaLang/julia#36953]: https://github.com/JuliaLang/julia/issues/36953
 [JuliaLang/julia#38054]: https://github.com/JuliaLang/julia/issues/38054
 [JuliaLang/julia#39841]: https://github.com/JuliaLang/julia/issues/39841
