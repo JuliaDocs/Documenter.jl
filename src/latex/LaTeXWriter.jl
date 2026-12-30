@@ -92,6 +92,38 @@ _print(io, args...) = Base.print(io, args...)
 # To keep the plain text label (for debugging), say _hash(x) = x
 _hash(x) = string(hash(x))
 
+"""
+    strip_latex_math_delimiters(content::String) -> String
+
+Remove math delimiters that show up in text/latex MIME output from the REPL
+(e.g. `show(io, MIME"text/latex"(), x)`) but aren't needed in raw LaTeX.
+
+Handles \$\$...\$\$, \\[...\\], \$...\$, \\(...\\) -- but only when the
+whole string is wrapped in a single pair.
+"""
+function strip_latex_math_delimiters(content::String)
+    content = strip(content)
+    
+    # display math: $$...$$ or \[...\]
+    # only strip if there's exactly one pair (4 $ chars total for $$)
+    if startswith(content, "\$\$") && endswith(content, "\$\$") && count(c -> c == '\$', content) == 4
+        content = content[3:end-2]
+    elseif startswith(content, "\\[" ) && endswith(content, "\\]")
+        content = content[3:end-2]
+    end
+    
+    # inline math: $...$ or \(...)\)
+    # again, only when the entire content is wrapped
+    content = strip(content)
+    if startswith(content, "\$") && endswith(content, "\$") && count(c -> c == '\$', content) == 2
+        content = content[2:end-1]
+    elseif startswith(content, "\\(") && endswith(content, "\\)") && count(c -> c == '(', content) == 1
+        content = content[3:end-2]
+    end
+    
+    return content
+end
+
 
 const STYLE = joinpath(dirname(@__FILE__), "..", "..", "assets", "latex", "documenter.sty")
 const DEFAULT_PREAMBLE_PATH = joinpath(dirname(@__FILE__), "..", "..", "assets", "latex", "preamble.tex")
@@ -516,6 +548,8 @@ function latex(io::Context, ::Node, d::Dict{MIME, Any})
     elseif haskey(d, MIME"text/latex"())
         # If it has a latex MIME, just write it out directly.
         content = d[MIME("text/latex")]
+        # strip math delimiters ($$, $, \[, \( ) that come from REPL output
+        content = strip_latex_math_delimiters(content)
         if startswith(content, "\\begin{tabular}")
             # This is a hacky fix for the printing of DataFrames (or any type
             # that produces a {tabular} environment). The biggest problem is
