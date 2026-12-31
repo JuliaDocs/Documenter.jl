@@ -5,6 +5,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## Unreleased
 
+### Changed
+
+* `linkcheck` now falls back from `HEAD` to `GET` on HTTP error responses (`>= 400`, except `429`), and broken HTTP links now perform two requests (`HEAD` and `GET`). ([#2735])
+
 ### Fixed
 
 * Removed the `syntax_version` kwarg from `parseblock` - you can pass a `Module` in through the `mod` kwarg, and the parser will use that module's syntax versioning.  ([#3019])
@@ -2294,6 +2298,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 [#2726]: https://github.com/JuliaDocs/Documenter.jl/issues/2726
 [#2729]: https://github.com/JuliaDocs/Documenter.jl/issues/2729
 [#2731]: https://github.com/JuliaDocs/Documenter.jl/issues/2731
+[#2735]: https://github.com/JuliaDocs/Documenter.jl/issues/2735
 [#2737]: https://github.com/JuliaDocs/Documenter.jl/issues/2737
 [#2744]: https://github.com/JuliaDocs/Documenter.jl/issues/2744
 [#2748]: https://github.com/JuliaDocs/Documenter.jl/issues/2748
