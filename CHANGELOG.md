@@ -8,6 +8,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Fixed
 
 * Removed the `syntax_version` kwarg from `parseblock` - you can pass a `Module` in through the `mod` kwarg, and the parser will use that module's syntax versioning.  ([#3019])
+* LaTeXWriter now strips math delimiters (`$$`, `$`, `\[`, `\(`) from `text/latex` MIME output, so Julia objects returning LaTeX via `show(io, MIME"text/latex"(), x)` render correctly. ([#2923])
 
 ## Version [v1.20.0] - 2026-11-02
 
