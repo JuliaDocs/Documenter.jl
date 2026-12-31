@@ -295,13 +295,6 @@ function _url_requires_github_token(url::AbstractString)
     if match(r"http(s?)://raw.githubusercontent.com", url) !== nothing
         return true
     end
-    # See https://github.com/JuliaDocs/Documenter.jl/pull/2729 for details. Most
-    # GitHub urls support authenticating with the token, but /pulls returns
-    # 500 when you do a HEAD request.
-    # TODO: try full GET request when HEAD fails
-    if match(r"http(s?)://github.com/.+?/pulls", url) !== nothing
-        return false
-    end
     return match(r"http(s?)://github.com", url) !== nothing
 end
 

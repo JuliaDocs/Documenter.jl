@@ -100,6 +100,19 @@ end
             @test Docs.Binding(Dep1, :dep1_reexported) in keys(bindings)
         end
     end
+
+    @testset "_url_requires_github_token" begin
+        @test Documenter._url_requires_github_token(
+            "https://raw.githubusercontent.com/JuliaDocs/Documenter.jl/v1.0.0/Project.toml"
+        )
+        @test Documenter._url_requires_github_token(
+            "https://github.com/JuliaDocs/Documenter.jl/pulls"
+        )
+        @test Documenter._url_requires_github_token(
+            "https://github.com/JuliaDocs/Documenter.jl/pull/2729"
+        )
+        @test !Documenter._url_requires_github_token("https://julialang.org")
+    end
 end
 
 end
