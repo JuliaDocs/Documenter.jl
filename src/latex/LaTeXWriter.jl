@@ -563,10 +563,13 @@ function latex(io::Context, ::Node, d::Dict{MIME, Any})
     elseif haskey(d, MIME"text/latex"())
         # If it has a latex MIME, just write it out directly.
         content = d[MIME("text/latex")]
-        # Only strip math delimiters for tabular content (text mode).
-        # Math equations keep their delimiters so they render in math mode.
-        if startswith(content, "\\begin{tabular}")
-            content = strip_latex_math_delimiters(content)
+        # Drop outer delimiters for text-mode (tabular) and plain math.
+        # Keep them for math environments (equation, align, etc.) that need math mode.
+        inner = strip_latex_math_delimiters(content)
+        if startswith(inner, r"\\begin\{tabular\*?\}")
+            content = inner
+        elseif !startswith(inner, r"\\begin\{(equation|align|gather|multline|eqnarray)\*?\}")
+            content = inner
         end
         if startswith(content, "\\begin{tabular}")
             # This is a hacky fix for the printing of DataFrames (or any type
