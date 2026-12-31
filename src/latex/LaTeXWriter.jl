@@ -92,6 +92,53 @@ _print(io, args...) = Base.print(io, args...)
 # To keep the plain text label (for debugging), say _hash(x) = x
 _hash(x) = string(hash(x))
 
+"""
+    strip_latex_math_delimiters(content::String) -> String
+
+Remove math delimiters from LaTeX content that must run in text mode
+(e.g. tabular environments). Only strips when the ENTIRE string is
+wrapped in a single pair of delimiters.
+
+Handles \$\$...\$\$, \\[...\\], \$...\$, \\(...\\).
+"""
+function strip_latex_math_delimiters(content::String)
+    content = strip(content)
+    isempty(content) && return content
+    
+    # display math: $$...$$ or \[...\] - only strip if single pair wraps entire string
+    if startswith(content, "\$\$")
+        # find closing $$ - must be at the end (after stripping)
+        close_pos = findnext("\$\$", content, 3)
+        if close_pos !== nothing && close_pos[end] == lastindex(content)
+            # single pair wraps entire string
+            content = content[nextind(content, 2) : prevind(content, first(close_pos))]
+        end
+    elseif startswith(content, "\\[" )
+        close_pos = findnext("\\]", content, 3)
+        if close_pos !== nothing && close_pos[end] == lastindex(content)
+            content = content[nextind(content, 2) : prevind(content, first(close_pos))]
+        end
+    end
+    
+    content = strip(content)
+    isempty(content) && return content
+    
+    # inline math: $...$ or \(...\) - only strip if single pair wraps entire string
+    if startswith(content, "\$")
+        close_pos = findnext("\$", content, 2)
+        if close_pos !== nothing && close_pos[end] == lastindex(content)
+            content = content[nextind(content, 1) : prevind(content, first(close_pos))]
+        end
+    elseif startswith(content, "\\(")
+        close_pos = findnext("\\)", content, 3)
+        if close_pos !== nothing && close_pos[end] == lastindex(content)
+            content = content[nextind(content, 2) : prevind(content, first(close_pos))]
+        end
+    end
+    
+    return strip(content)
+end
+
 
 const STYLE = joinpath(dirname(@__FILE__), "..", "..", "assets", "latex", "documenter.sty")
 const DEFAULT_PREAMBLE_PATH = joinpath(dirname(@__FILE__), "..", "..", "assets", "latex", "preamble.tex")
@@ -516,6 +563,14 @@ function latex(io::Context, ::Node, d::Dict{MIME, Any})
     elseif haskey(d, MIME"text/latex"())
         # If it has a latex MIME, just write it out directly.
         content = d[MIME("text/latex")]
+        # Drop outer delimiters for text-mode (tabular) and plain math.
+        # Keep them for math environments (equation, align, etc.) that need math mode.
+        inner = strip_latex_math_delimiters(content)
+        if startswith(inner, r"\\begin\{tabular\*?\}")
+            content = inner
+        elseif !startswith(inner, r"\\begin\{(equation|align|gather|multline|eqnarray)\*?\}")
+            content = inner
+        end
         if startswith(content, "\\begin{tabular}")
             # This is a hacky fix for the printing of DataFrames (or any type
             # that produces a {tabular} environment). The biggest problem is

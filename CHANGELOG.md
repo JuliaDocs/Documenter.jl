@@ -8,6 +8,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Fixed
 
 * Removed the `syntax_version` kwarg from `parseblock` - you can pass a `Module` in through the `mod` kwarg, and the parser will use that module's syntax versioning.  ([#3019])
+* Fixed PDF build errors caused by math delimiters around `text/latex` output that contains its own LaTeX environment, such as `equation` or `align`. ([#2923])
 
 ## Version [v1.20.0] - 2026-11-02
 
