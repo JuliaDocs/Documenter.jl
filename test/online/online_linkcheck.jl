@@ -6,7 +6,26 @@ using HTTP
 using Test
 
 PORT = rand(10_000:40_000)
+const REQUEST_METHODS = Dict{String, Vector{String}}()
+
 function lincheck_server_handler(req::HTTP.Request)
+    if req.target == "/head-500-get-200"
+        push!(get!(Vector{String}, REQUEST_METHODS, req.target), String(req.method))
+        return HTTP.Response(req.method == "HEAD" ? 500 : 200)
+    elseif req.target == "/head-405-get-200"
+        push!(get!(Vector{String}, REQUEST_METHODS, req.target), String(req.method))
+        return HTTP.Response(req.method == "HEAD" ? 405 : 200)
+    elseif req.target == "/head-500-get-404"
+        push!(get!(Vector{String}, REQUEST_METHODS, req.target), String(req.method))
+        return HTTP.Response(req.method == "HEAD" ? 500 : 404)
+    elseif req.target == "/head-429"
+        push!(get!(Vector{String}, REQUEST_METHODS, req.target), String(req.method))
+        return HTTP.Response(req.method == "HEAD" ? 429 : 200)
+    elseif req.target == "/head-200"
+        push!(get!(Vector{String}, REQUEST_METHODS, req.target), String(req.method))
+        return HTTP.Response(req.method == "HEAD" ? 200 : 500)
+    end
+
     useragent = HTTP.header(req, "user-agent")
     if startswith(useragent, "Mozilla/5.0")
         return HTTP.Response(404)
@@ -69,6 +88,46 @@ server = HTTP.serve!(lincheck_server_handler, PORT)
         doc.blueprint.pages["testpage"] = Documenter.Page("", "", "", [], Documenter.Globals(), src)
         @test linkcheck(doc) === nothing
         @test doc.internal.errors == Set{Symbol}()
+    end
+
+    @testset "HEAD to GET fallback" begin
+        empty!(REQUEST_METHODS)
+
+        function make_linkcheck_doc(path::AbstractString)
+            src = convert(
+                MarkdownAST.Node,
+                Markdown.parse("[Linkcheck](http://localhost:$(PORT)$(path))")
+            )
+            doc = Documenter.Document(; linkcheck = true, linkcheck_timeout = 20)
+            doc.blueprint.pages["testpage"] =
+                Documenter.Page("", "", "", [], Documenter.Globals(), src)
+            return doc
+        end
+
+        doc = make_linkcheck_doc("/head-500-get-200")
+        @test_logs @test linkcheck(doc) === nothing
+        @test doc.internal.errors == Set{Symbol}()
+        @test REQUEST_METHODS["/head-500-get-200"] == ["HEAD", "GET"]
+
+        doc = make_linkcheck_doc("/head-405-get-200")
+        @test_logs @test linkcheck(doc) === nothing
+        @test doc.internal.errors == Set{Symbol}()
+        @test REQUEST_METHODS["/head-405-get-200"] == ["HEAD", "GET"]
+
+        doc = make_linkcheck_doc("/head-500-get-404")
+        @test_logs (:error, r"status: 404\.") @test linkcheck(doc) === nothing
+        @test doc.internal.errors == Set{Symbol}([:linkcheck])
+        @test REQUEST_METHODS["/head-500-get-404"] == ["HEAD", "GET"]
+
+        doc = make_linkcheck_doc("/head-429")
+        @test_logs (:error, r"status: 429\.") @test linkcheck(doc) === nothing
+        @test doc.internal.errors == Set{Symbol}([:linkcheck])
+        @test REQUEST_METHODS["/head-429"] == ["HEAD"]
+
+        doc = make_linkcheck_doc("/head-200")
+        @test_logs @test linkcheck(doc) === nothing
+        @test doc.internal.errors == Set{Symbol}()
+        @test REQUEST_METHODS["/head-200"] == ["HEAD"]
     end
 
     @testset "Failures" begin

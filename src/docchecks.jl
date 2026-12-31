@@ -257,8 +257,8 @@ function linkcheck(node::MarkdownAST.Node, link::MarkdownAST.Link, doc::Document
                 else
                     @warn "linkcheck '$(link.destination)' status: $(status)."
                 end
-            elseif protocol === :HTTP && status == 405 && method === :HEAD
-                # when a server doesn't support HEAD requests, fallback to GET
+            elseif protocol === :HTTP && status >= 400 && status != 429 && method === :HEAD
+                # when a server returns an HTTP error for HEAD (except 429), fallback to GET
                 @debug "linkcheck '$(link.destination)' status: $(status), retrying without `-I`"
                 return linkcheck(node, link, doc; method = :GET)
             else
