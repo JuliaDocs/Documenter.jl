@@ -95,33 +95,48 @@ _hash(x) = string(hash(x))
 """
     strip_latex_math_delimiters(content::String) -> String
 
-Remove math delimiters that show up in text/latex MIME output from the REPL
-(e.g. `show(io, MIME"text/latex"(), x)`) but aren't needed in raw LaTeX.
+Remove math delimiters from LaTeX content that must run in text mode
+(e.g. tabular environments). Only strips when the ENTIRE string is
+wrapped in a single pair of delimiters.
 
-Handles \$\$...\$\$, \\[...\\], \$...\$, \\(...\\) -- but only when the
-whole string is wrapped in a single pair.
+Handles \$\$...\$\$, \\[...\\], \$...\$, \\(...\\).
 """
 function strip_latex_math_delimiters(content::String)
     content = strip(content)
+    isempty(content) && return content
     
-    # display math: $$...$$ or \[...\]
-    # only strip if there's exactly one pair (4 $ chars total for $$)
-    if startswith(content, "\$\$") && endswith(content, "\$\$") && count(c -> c == '\$', content) == 4
-        content = content[3:end-2]
-    elseif startswith(content, "\\[" ) && endswith(content, "\\]")
-        content = content[3:end-2]
+    # display math: $$...$$ or \[...\] - only strip if single pair wraps entire string
+    if startswith(content, "\$\$")
+        # find closing $$ - must be at the end (after stripping)
+        close_pos = findnext("\$\$", content, 3)
+        if close_pos !== nothing && close_pos[end] == lastindex(content)
+            # single pair wraps entire string
+            content = content[nextind(content, 2) : prevind(content, first(close_pos))]
+        end
+    elseif startswith(content, "\\[" )
+        close_pos = findnext("\\]", content, 3)
+        if close_pos !== nothing && close_pos[end] == lastindex(content)
+            content = content[nextind(content, 2) : prevind(content, first(close_pos))]
+        end
     end
     
-    # inline math: $...$ or \(...)\)
-    # again, only when the entire content is wrapped
     content = strip(content)
-    if startswith(content, "\$") && endswith(content, "\$") && count(c -> c == '\$', content) == 2
-        content = content[2:end-1]
-    elseif startswith(content, "\\(") && endswith(content, "\\)") && count(c -> c == '(', content) == 1
-        content = content[3:end-2]
+    isempty(content) && return content
+    
+    # inline math: $...$ or \(...\) - only strip if single pair wraps entire string
+    if startswith(content, "\$")
+        close_pos = findnext("\$", content, 2)
+        if close_pos !== nothing && close_pos[end] == lastindex(content)
+            content = content[nextind(content, 1) : prevind(content, first(close_pos))]
+        end
+    elseif startswith(content, "\\(")
+        close_pos = findnext("\\)", content, 3)
+        if close_pos !== nothing && close_pos[end] == lastindex(content)
+            content = content[nextind(content, 2) : prevind(content, first(close_pos))]
+        end
     end
     
-    return content
+    return strip(content)
 end
 
 
@@ -548,8 +563,11 @@ function latex(io::Context, ::Node, d::Dict{MIME, Any})
     elseif haskey(d, MIME"text/latex"())
         # If it has a latex MIME, just write it out directly.
         content = d[MIME("text/latex")]
-        # strip math delimiters ($$, $, \[, \( ) that come from REPL output
-        content = strip_latex_math_delimiters(content)
+        # Only strip math delimiters for tabular content (text mode).
+        # Math equations keep their delimiters so they render in math mode.
+        if startswith(content, "\\begin{tabular}")
+            content = strip_latex_math_delimiters(content)
+        end
         if startswith(content, "\\begin{tabular}")
             # This is a hacky fix for the printing of DataFrames (or any type
             # that produces a {tabular} environment). The biggest problem is
