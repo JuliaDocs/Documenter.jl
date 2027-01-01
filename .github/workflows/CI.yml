@@ -101,6 +101,8 @@ jobs:
         if: matrix.os == 'windows-latest'
       - uses: zauguin/install-texlive@v4
         with:
+          # Refresh installations cached before memoir 3.9.3 added new dependencies.
+          cache_version: 1
           packages: |
             scheme-medium
             hyperref
